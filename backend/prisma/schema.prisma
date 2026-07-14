@@ -1,0 +1,100 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  passwordHash String
+  name         String
+  role         String        // "TENANT", "OWNER", "ADMIN"
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  // Relationships
+  tenantProfile     TenantProfile?
+  roomListings      RoomListing[]
+  sentMessages      Message[]     @relation("SentMessages")
+  receivedMessages  Message[]     @relation("ReceivedMessages")
+  interests         Interest[]     // Tenant interests
+}
+
+model TenantProfile {
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preferredLocation String
+  minBudget         Float
+  maxBudget         Float
+  moveInDate        DateTime
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Precomputed scores cache
+  scores            CompatibilityScore[]
+}
+
+model RoomListing {
+  id               String   @id @default(uuid())
+  ownerId          String
+  owner            User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  location         String
+  rent             Float
+  availableFrom    DateTime
+  roomType         String   // "SINGLE", "SHARED", "STUDIO"
+  furnishingStatus String   // "FURNISHED", "SEMI_FURNISHED", "UNFURNISHED"
+  photoUrl         String?  // Local upload URL or placeholder
+  isFilled         Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Precomputed scores cache
+  scores           CompatibilityScore[]
+  interests        Interest[]
+  messages         Message[]
+}
+
+model CompatibilityScore {
+  id              String        @id @default(uuid())
+  tenantProfileId String
+  tenantProfile   TenantProfile @relation(fields: [tenantProfileId], references: [id], onDelete: Cascade)
+  listingId       String
+  listing         RoomListing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  score           Int           // 0 to 100
+  explanation     String
+  isFallback      Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([tenantProfileId, listingId])
+}
+
+model Interest {
+  id          String         @id @default(uuid())
+  tenantId    String
+  tenant      User           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  listingId   String
+  listing     RoomListing    @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  status      String         // "PENDING", "ACCEPTED", "DECLINED"
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([tenantId, listingId])
+}
+
+model Message {
+  id        String      @id @default(uuid())
+  listingId String
+  listing   RoomListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User        @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId String
+  receiver   User       @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  content   String
+  createdAt DateTime    @default(now())
+}
